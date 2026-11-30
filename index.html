@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0d11">
+<title>토생기</title>
+<style>
+:root{--bg:#0b0d11;--card:#161a21;--line:#252b36;--txt:#e7eaf0;--dim:#8a93a4;--acc:#5865f2;--ok:#3ba55d;--bad:#ed4245}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px -apple-system,system-ui,sans-serif;
+ padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 90px)}
+h1{font-size:17px;margin:0;display:flex;justify-content:space-between;align-items:center}
+h1 span{font-size:12px;color:var(--dim);font-weight:400}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
+label{display:block;font-size:12px;color:var(--dim);margin:0 0 5px}
+input,select,textarea{width:100%;background:#0e1116;border:1px solid var(--line);color:var(--txt);
+ border-radius:9px;padding:11px;font-size:16px;margin-bottom:11px;font-family:inherit}
+textarea{height:74px;font:12px ui-monospace,monospace;resize:vertical}
+.row{display:flex;gap:9px}.row>*{flex:1}
+button{border:0;border-radius:10px;padding:13px;font-size:15px;font-weight:600;color:#fff;background:var(--acc);width:100%}
+button.sec{background:#2a3140}button:disabled{opacity:.45}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:9px;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);
+ background:#0e1116ee;border-top:1px solid var(--line);backdrop-filter:blur(10px)}
+.log{background:#07090c;border:1px solid var(--line);border-radius:10px;padding:11px;height:190px;overflow:auto;
+ font:11px ui-monospace,monospace;white-space:pre-wrap;color:#b9c0cd}
+.tok{background:#0e1116;border:1px solid var(--line);border-radius:9px;padding:10px;margin-bottom:8px;font:11px ui-monospace,monospace;word-break:break-all}
+.tok b{color:var(--ok);font:600 11px system-ui}.tok .meta{color:var(--dim);margin:3px 0}
+.tok button{padding:8px;font-size:12px;margin-top:6px;background:#2a3140}
+.hide{display:none}
+#modal{position:fixed;inset:0;background:#000c;z-index:99;align-items:center;justify-content:center;padding:16px}
+#modal:not(.hide){display:flex}
+.st{font-size:12px;color:var(--dim);margin-top:2px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+#warn{font-size:12px;color:var(--bad);margin:-4px 0 10px;line-height:1.45}
+</style>
+</head>
+<body>
+
+<h1>토생기 <span id="stat">대기</span></h1>
+
+<div class="card">
+  <label>캡차 방식</label>
+  <select id="cmode">
+    <option value="manual">수동 풀이 — 무료, 캡차 뜨면 직접 탭</option>
+    <option value="skip">회피 — 무료, 캡차 뜨면 그 계정 건너뜀</option>
+    <option value="auto">자동 — 2Captcha 키 필요</option>
+  </select>
+  <div class="st" id="mdesc"></div>
+  <div style="height:10px"></div>
+  <label>2Captcha API Key (자동 모드에서만 필요)</label>
+  <input id="key" placeholder="비워두어도 됨" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <label>초대 코드 (선택, 생성 후 자동 조인)</label>
+  <input id="invite" placeholder="discord.gg/xxxx" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="row">
+    <div><label>개수</label><input id="count" type="number" value="5" min="1" inputmode="numeric"></div>
+    <div><label>동시 실행</label><input id="threads" type="number" value="1" min="1" max="5" inputmode="numeric"></div>
+    <div><label>대기(초)</label><input id="delay" type="number" value="4" min="0" inputmode="numeric"></div>
+  </div>
+  <label>이메일 자동 인증</label>
+  <select id="verify"><option value="0">끄기 (토큰만)</option><option value="1">켜기 (mail.tm)</option></select>
+  <label>캡차 host 위장값 (수동 모드)</label>
+  <input id="hchost" placeholder="discord.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div id="warn" class="hide"></div>
+  <label>릴레이 URL (비우면 디스코드 직접 연결)</label>
+  <input id="relay" placeholder="https://proud-breeze-5ab4.lahyeonf.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="row">
+    <button class="sec" id="test">연결 테스트</button>
+    <button class="sec" id="relayOff">릴레이 끄기</button>
+  </div>
+</div>
+
+<div class="card">
+  <label>로그</label>
+  <div class="log" id="log"></div>
+</div>
+
+<div class="card">
+  <label>토큰 <span class="st" id="tcount"></span></label>
+  <div id="tokens"></div>
+  <div class="row" style="margin-top:6px">
+    <button class="sec" id="copyAll">전체 복사</button>
+    <button class="sec" id="dl">파일 저장</button>
+  </div>
+</div>
+
+<div id="modal" class="hide">
+  <div class="card" style="max-width:400px;width:100%;margin:0">
+    <label id="hclabel">캡차를 풀어주세요</label>
+    <div id="hc"></div>
+    <div style="height:8px"></div>
+    <div class="row">
+      <button class="sec" id="hcreload">위젯 다시 열기</button>
+      <button class="sec" onclick="finish(null,'skip')">건너뛰기</button>
+    </div>
+  </div>
+</div>
+
+<div class="bar">
+  <button id="start">시작</button>
+  <button class="sec" id="stop" disabled style="max-width:110px">중단</button>
+</div>
+
+<script src="https://js.hcaptcha.com/1/api.js?render=explicit" async defer></script>
+<script>
+const LS='dtk_v2';
+const DEFAULT_RELAY='https://proud-breeze-5ab4.lahyeonf.workers.dev';
+const S=Object.assign({key:'',invite:'',count:5,threads:1,delay:4,verify:'0',
+  relay:DEFAULT_RELAY,cmode:'manual',hchost:'discord.com'},
+ JSON.parse(localStorage.getItem(LS)||'{}'));
+if(!S.hchost)S.hchost='discord.com';
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)))
+ .map(b=>'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[b%62]).join('');
+const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)))
+ .map(b=>b.toString(16).padStart(2,'0')).join('');
+
+let STOP=false,RUNNING=false,GOOD=null;
+let TOKENS=JSON.parse(localStorage.getItem('dtk_tokens')||'[]');
+
+for(const k of ['key','invite','count','threads','delay','verify','relay','cmode','hchost']){
+  $(k).value=S[k];
+  $(k).addEventListener('input',()=>{S[k]=$(k).value;localStorage.setItem(LS,JSON.stringify(S));syncMode();});
+}
+function syncMode(){
+  $('mdesc').textContent = S.cmode==='manual'
+    ? '캡차가 뜨면 위젯이 열립니다. 풀고 넘기면 됩니다. 거부되면 자동으로 다시 뜹니다. 동시 실행은 1로 두세요.'
+    : S.cmode==='skip' ? '캡차가 뜨면 그 계정을 버리고 다음으로 넘어갑니다.'
+    : '2Captcha가 대신 풉니다. 계정당 3~6원.';
+  $('threads').disabled = S.cmode==='manual';
+  if(S.cmode==='manual') $('threads').value=1;
+}
+
+const ORIGIN_BAD = !location.hostname || location.protocol==='file:'
+  || location.hostname==='localhost' || location.hostname==='127.0.0.1';
+if(ORIGIN_BAD){
+  $('warn').classList.remove('hide');
+  $('warn').textContent='현재 페이지가 '+ (location.protocol==='file:'?'file://':'localhost') +
+   ' 입니다. hCaptcha는 이 오리진의 토큰을 거부합니다. host 위장값을 켜둔 상태로 쓰되, 가능하면 http(s) 주소로 열어주세요.';
+}
+
+function log(m,c=''){
+  const d=document.createElement('div');
+  if(c)d.className=c;
+  d.textContent=`[${new Date().toLocaleTimeString('ko-KR',{hour12:false})}] ${m}`;
+  $('log').appendChild(d);$('log').scrollTop=$('log').scrollHeight;
+}
+const setStat=t=>$('stat').textContent=t;
+
+function saveTokens(){localStorage.setItem('dtk_tokens',JSON.stringify(TOKENS.slice(-300)));renderTokens();}
+function renderTokens(){
+  $('tcount').textContent=`${TOKENS.length}개`;$('tokens').innerHTML='';
+  [...TOKENS].reverse().forEach(t=>{
+    const d=document.createElement('div');d.className='tok';
+    d.innerHTML='<b>OK</b><div class="meta"></div><div></div>';
+    d.querySelector('.meta').textContent=t.email;
+    d.querySelector('div:last-child').textContent=t.token;
+    const b=document.createElement('button');b.textContent='토큰 복사';
+    b.onclick=()=>{navigator.clipboard.writeText(t.token);b.textContent='복사됨';};
+    d.appendChild(b);$('tokens').appendChild(d);
+  });
+}
+
+const relayBase=()=>{
+  const raw=(S.relay||'').replace(/\s+/g,'').replace(/\/+$/,'');
+  if(!raw)return null;
+  try{
+    const u=new URL(raw);
+    if(u.username||u.password)return null;
+    return `${u.protocol}//${u.host}${u.pathname}`.replace(/\/+$/,'');
+  }catch{
+    return null;
+  }
+};
+
+const DIRECT={api:'https://discord.com/api/v9',cap:'https://2captcha.com',mail:'https://api.mail.tm'};
+const FAIL=new Set([0,403,404,405,500,502,503,504,520,521,522,523,524]);
+
+function buildUrls(kind,p){
+  const rb=relayBase(),list=[];
+  if(rb){
+    if(kind==='api')list.push(rb+'/api/v9'+p);
+    else if(kind==='cap')list.push(rb+'/captcha'+p);
+    else list.push(rb+'/mail'+p);
+  }
+  list.push(DIRECT[kind]+p);
+  if(GOOD)list.sort((a,b)=>(b.startsWith(GOOD)?1:0)-(a.startsWith(GOOD)?1:0));
+  return list;
+}
+const baseOf=u=>u.startsWith('https://discord.com')?'https://discord.com':
+  u.startsWith('https://2captcha.com')?'https://2captcha.com':
+  u.startsWith('https://api.mail.tm')?'https://api.mail.tm':null;
+
+async function jf(url,opt){
+  const r=await fetch(url,Object.assign({cache:'no-store',mode:'cors',credentials:'omit'},opt||{}));
+  const t=await r.text();
+  let d={};try{d=t?JSON.parse(t):{};}catch{d={raw:t.slice(0,300)};}
+  return {status:r.status,data:d,url};
+}
+
+async function call(kind,p,opt){
+  const list=buildUrls(kind,p);
+  let last={status:0,data:{raw:'요청 미실행'},url:list[0]};
+  for(let i=0;i<list.length;i++){
+    try{
+      const r=await jf(list[i],opt);
+      last=r;
+      if(FAIL.has(r.status)&&i<list.length-1){log(`엔드포인트 ${r.status} → 다른 경로로 재시도`);continue;}
+      if(!FAIL.has(r.status))GOOD=baseOf(r.url);
+      return r;
+    }catch(e){
+      last={status:0,data:{raw:'네트워크: '+e.message},url:list[i]};
+      if(i<list.length-1)log('네트워크 실패 → 다른 경로로 재시도');
+    }
+  }
+  return last;
+}
+
+const superProps=()=>btoa(JSON.stringify({os:'iOS',browser:'Safari',device:'',
+ system_locale:'en-US',browser_user_agent:navigator.userAgent,browser_version:'17.0',
+ os_version:'17.0',release_channel:'stable',client_build_number:350000,client_event_source:null}));
+const dHeaders=e=>Object.assign({'Accept':'*/*','Content-Type':'application/json',
+ 'Accept-Language':'en-US,en;q=0.9','X-Debug-Options':'bugReporterEnabled',
+ 'X-Discord-Locale':'en-US','X-Discord-Timezone':'Asia/Seoul',
+ 'X-Super-Properties':superProps()},e||{});
+
+const W=['nova','echo','lunar','vivid','pixel','drift','orbit','ember','onyx','solar','frost','haze',
+ 'jade','moss','north','opal','quartz','raven','stone','tidal','umber','wisp','zenith','amber'];
+const mkUser=()=>(W[Math.random()*W.length|0]+'_'+W[Math.random()*W.length|0]+(100+Math.random()*9000|0)).slice(0,32);
+const mkPass=()=>rnd(15)+'!a7';
+const mkDob=()=>new Date(1990+(Math.random()*12|0),Math.random()*12|0,1+(Math.random()*27|0)).toISOString().slice(0,10);
+
+/* ---------- 캡차 ---------- */
+let hcRes=null,hcTimer=null,hcSeq=0,hcCur=null;
+
+function loadHcaptcha(){
+  return new Promise((resolve,reject)=>{
+    if(window.hcaptcha&&window.hcaptcha.render)return resolve();
+    let s=document.querySelector('script[src*="js.hcaptcha.com"]');
+    if(!s){
+      s=document.createElement('script');
+      s.src='https://js.hcaptcha.com/1/api.js?render=explicit';
+      s.async=true;s.defer=true;
+      document.head.appendChild(s);
+    }
+    const t0=Date.now();
+    const i=setInterval(()=>{
+      if(window.hcaptcha&&window.hcaptcha.render){clearInterval(i);resolve();}
+      else if(Date.now()-t0>20000){clearInterval(i);reject(new Error('hCaptcha 스크립트 로드 실패'));}
+    },150);
+  });
+}
+
+function renderWidget(){
+  if(!hcCur)return;
+  $('hc').innerHTML='';
+  const box=document.createElement('div');
+  box.id='hcbox_'+(++hcSeq);
+  $('hc').appendChild(box);
+  const invisible=!!hcCur.invisible;
+  let wid=null;
+  const opts={
+    sitekey:hcCur.sitekey,
+    enterprise:true,
+    size:invisible?'invisible':'normal',
+    rqdata:hcCur.rqdata||undefined,
+    callback:t=>finish(t,'ok'),
+    'error-callback':()=>log('위젯 오류 — 위젯 다시 열기를 눌러주세요','bad'),
+    'expired-callback':()=>log('캡차 만료 — 다시 풀어주세요','bad')
+  };
+  /* 토큰의 host를 discord.com으로 고정 — 이게 없으면 invalid-response로 전부 거부된다 */
+  if(S.hchost.trim())opts.host=S.hchost.trim();
+  try{
+    wid=hcaptcha.render(box,opts);
+  }catch(e){
+    log('위젯 렌더 실패: '+e.message,'bad');
+    return;
+  }
+  if(invisible){
+    setTimeout(()=>{try{hcaptcha.execute(wid);}catch(e){}},150);
+  }
+}
+
+async function solveManual(cap,round){
+  hcCur={sitekey:cap.sitekey,rqdata:cap.rqdata,invisible:cap.invisible};
+  $('hclabel').textContent = round>1
+    ? `캡차가 거부되었습니다 — 다시 풀어주세요 (${round}회차)`
+    : (cap.invisible?'자동 확인 중 — 필요하면 문제를 풀어주세요':'캡차를 풀어주세요');
+  $('modal').classList.remove('hide');
+  await loadHcaptcha();
+  return new Promise((resolve,reject)=>{
+    hcRes={resolve,reject};
+    renderWidget();
+    clearTimeout(hcTimer);
+    hcTimer=setTimeout(()=>finish(null,'timeout'),300000);
+  });
+}
+
+function finish(tok,reason){
+  clearTimeout(hcTimer);
+  $('modal').classList.add('hide');
+  if(!hcRes)return;
+  const r=hcRes;hcRes=null;hcCur=null;
+  if(tok)r.resolve(tok);
+  else if(reason==='skip')r.reject(new Error('캡차 건너뜀'));
+  else r.reject(new Error('캡차 시간초과'));
+}
+
+$('hcreload').onclick=()=>{ if(hcCur&&window.hcaptcha)renderWidget(); };
+
+async function solve(cap,round){
+  if(S.cmode==='manual')return solveManual(cap,round);
+  const p=new URLSearchParams({key:S.key,method:'hcaptcha',sitekey:cap.sitekey,
+    pageurl:'https://discord.com/register',json:'1',enterprise:'1',invisible:'1'});
+  if(cap.rqdata)p.set('data',cap.rqdata);
+  const a=await call('cap','/in.php',{method:'POST',body:p});
+  if(a.data.status!==1)throw new Error('캡차 접수 실패: '+(a.data.request||a.status));
+  const id=a.data.request;
+  for(let i=0;i<40;i++){
+    await sleep(5000);
+    const b=await call('cap',`/res.php?key=${encodeURIComponent(S.key)}&action=get&id=${id}&json=1`);
+    if(b.data.status===1)return b.data.request;
+    if(b.data.request!=='CAPCHA_NOT_READY')throw new Error('캡차 오류: '+(b.data.request||b.status));
+  }
+  throw new Error('캡차 시간초과');
+}
+
+/* ---------- 메일 ---------- */
+async function newMail(){
+  const d=await call('mail','/domains');
+  const dom=d.data['hydra:member']?.[0]?.domain;
+  if(!dom)throw new Error(`mail.tm 도메인 조회 실패 (${d.status})`);
+  const address=rnd(12).toLowerCase()+'@'+dom,password=rnd(16);
+  const c=await call('mail','/accounts',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({address,password})});
+  if(c.status>=400)throw new Error(`mail.tm 계정 실패 (${c.status})`);
+  const t=await call('mail','/token',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({address,password})});
+  if(!t.data.token)throw new Error('mail.tm 토큰 실패');
+  return {address,jwt:t.data.token};
+}
+async function waitVerifyLink(m){
+  const h={Authorization:'Bearer '+m.jwt};
+  for(let i=0;i<20;i++){
+    await sleep(6000);
+    const l=await call('mail','/messages',{headers:h});
+    for(const x of (l.data['hydra:member']||[])){
+      if(!(x.from?.address||'').includes('discord'))continue;
+      const f=await call('mail','/messages/'+x.id,{headers:h});
+      const hit=JSON.stringify(f.data).match(/https:\/\/click\.discord\.com\/ls\/click\?[^"\\\s]+/);
+      if(hit)return hit[0].replace(/\\u0026/g,'&');
+    }
+  }
+  return null;
+}
+
+/* ---------- 생성 ---------- */
+async function createOne(idx){
+  let mail=null;
+  if(S.verify==='1'){
+    try{
+      mail=await newMail();
+    }catch(e){
+      log(`#${idx} 메일 실패(${e.message}) → 메일 없이 진행`,'bad');
+    }
+  }
+  const email=mail?.address||(rnd(10).toLowerCase()+'@example.com');
+  const body={email,username:mkUser(),password:mkPass(),consent:true,
+    date_of_birth:mkDob(),gift_code_sku_id:null,fingerprint:hex(32)};
+
+  /* 정답은 본문이 아니라 X-Captcha-* 헤더로. 값은 그 회차 응답 것만 사용 */
+  let capHdr={};
+
+  let attempts=0,capRounds=0,total=0,badSeq=0;
+
+  while(true){
+    if(STOP)throw new Error('중단');
+    if(++total>110)throw new Error('요청 과다 중단');
+    if(attempts>=6)throw new Error('재시도 초과');
+
+    const r=await call('api','/auth/register',{method:'POST',headers:dHeaders(capHdr),
+      body:JSON.stringify(body),referrer:'https://discord.com/register',referrerPolicy:'origin'});
+
+    if(!r.status){
+      attempts++;capHdr={};
+      log(`#${idx} 연결 실패 — ${r.data.raw||''}`,'bad');
+      await sleep(3000);body.fingerprint=hex(32);continue;
+    }
+    if(r.status===200&&r.data.token){
+      if(S.verify==='1'&&mail){
+        const link=await waitVerifyLink(mail);
+        const cleanLink=link?link.replace(/\s+/g,''):null;
+        if(cleanLink&&/^https?:\/\//i.test(cleanLink)){
+          await fetch(cleanLink).catch(()=>{});
+          log(`인증 완료 ${email}`,'ok');
+        }else{
+          log(`인증 메일 미수신 ${email}`,'bad');
+        }
+      }
+      TOKENS.push({email,password:body.password,token:r.data.token});
+      saveTokens();log(`생성 성공 ${email}`,'ok');
+      if(S.invite.trim())await join(r.data.token,S.invite.trim());
+      return;
+    }
+    if(r.status===429){
+      const w=(r.data.retry_after||6);
+      log(`레이트리밋 ${w.toFixed(1)}s 대기`);
+      await sleep(w*1000+500);body.fingerprint=hex(32);capHdr={};continue;
+    }
+    if(r.data.captcha_sitekey){
+      if(S.cmode==='skip'){log(`#${idx} 캡차 발생 → 건너뜀`,'bad');throw new Error('캡차 회피');}
+      const svc=r.data.captcha_service||'hcaptcha';
+      if(svc!=='hcaptcha'){log(`#${idx} 미지원 캡차: ${svc}`,'bad');throw new Error('미지원 캡차');}
+      if(capRounds>=12)throw new Error('캡차 반복 초과');
+
+      const cap={
+        sitekey:r.data.captcha_sitekey,
+        rqdata:r.data.captcha_rqdata||null,
+        rqtoken:r.data.captcha_rqtoken||null,
+        sessionId:r.data.captcha_session_id||null,
+        invisible:!!r.data.should_serve_invisible
+      };
+
+      capRounds++;
+      const why=Array.isArray(r.data.captcha_key)?r.data.captcha_key.join(','):'';
+      if(why==='invalid-response')badSeq++;else badSeq=0;
+      log(S.cmode==='manual'
+        ? `#${idx} 캡차 대기 (${capRounds}/12)${why?' — '+why:''}`
+        : `#${idx} 캡차 풀이 중 (${capRounds}/12)`);
+
+      if(badSeq===3&&S.cmode==='manual'){
+        log('invalid-response 3연속 — host 위장값이 적용됐는지 확인하거나 자동(2Captcha) 모드로 바꿔보세요','bad');
+      }
+
+      let key;
+      try{
+        key=await solve(cap,capRounds);
+      }catch(e){
+        log(`#${idx} ${e.message}`,'bad');
+        throw e;
+      }
+
+      capHdr={'X-Captcha-Key':key};
+      if(cap.sessionId)capHdr['X-Captcha-Session-Id']=cap.sessionId;
+      if(cap.rqtoken)capHdr['X-Captcha-Rqtoken']=cap.rqtoken;
+
+      await sleep(1300);
+      continue;
+    }
+    if(r.status===403){
+      attempts++;capHdr={};
+      log(`#${idx} 403 차단 — ${JSON.stringify(r.data).slice(0,140)}`,'bad');
+      await sleep(3000+Math.random()*4000);
+      body.fingerprint=hex(32);body.username=mkUser();continue;
+    }
+    if(r.status===400&&r.data.code===50035){
+      attempts++;capHdr={};
+      log(`#${idx} 입력값 거부 → 재생성`,'bad');
+      body.username=mkUser();
+      body.email=mail?.address||(rnd(10).toLowerCase()+'@example.com');
+      body.fingerprint=hex(32);
+      await sleep(1500);continue;
+    }
+    attempts++;capHdr={};
+    log(`실패 ${r.status} ${JSON.stringify(r.data).slice(0,120)}`,'bad');
+    body.fingerprint=hex(32);body.username=mkUser();await sleep(2500);
+  }
+}
+
+async function join(token,invite){
+  const code=invite.split('/').filter(Boolean).pop().split('?')[0];
+  const r=await call('api','/invites/'+code,{method:'POST',
+    headers:dHeaders({Authorization:token}),body:JSON.stringify({session_id:hex(16)})});
+  if(r.status===200||r.status===204)log('조인 성공','ok');
+  else if(r.data.message==='Already a member')log('이미 참여','ok');
+  else log('조인 실패 '+r.status,'bad');
+}
+
+/* ---------- 러너 ---------- */
+async function worker(q){
+  while(q.length&&!STOP){
+    const i=q.shift();
+    try{await createOne(i);}catch(e){log(`#${i} ${e.message}`,'bad');}
+    if(!STOP)await sleep((+S.delay||0)*1000);
+  }
+}
+
+$('start').onclick=async()=>{
+  if(RUNNING)return;
+  S.key=$('key').value.trim();
+  if(S.cmode==='auto'&&!S.key)return log('자동 모드는 2Captcha 키가 필요합니다','bad');
+  localStorage.setItem(LS,JSON.stringify(S));
+  RUNNING=true;STOP=false;GOOD=null;$('start').disabled=true;$('stop').disabled=false;setStat('실행 중');
+  if(S.cmode==='manual')log(`캡차 host 위장값: ${S.hchost||'(없음)'} / 페이지 오리진: ${location.hostname||location.protocol}`);
+  const total=Math.max(1,+S.count||1);
+  const q=Array.from({length:total},(_,i)=>i+1);
+  const par=S.cmode==='manual'?1:Math.max(1,Math.min(5,+S.threads||1));
+  log(`시작 (${total}개 / 동시 ${par} / ${S.cmode})`);
+  await Promise.all(Array.from({length:par},()=>worker(q)));
+  RUNNING=false;$('start').disabled=false;$('stop').disabled=true;
+  setStat(STOP?'중단됨':'완료');log('종료','ok');
+};
+
+$('stop').onclick=()=>{STOP=true;finish(null,'skip');log('중단 요청');};
+$('copyAll').onclick=()=>{navigator.clipboard.writeText(TOKENS.map(t=>t.token).join('\n'));log('전체 토큰 복사됨');};
+$('dl').onclick=()=>{
+  const blob=new Blob([TOKENS.map(t=>`${t.email}:${t.password}:${t.token}`).join('\n')],{type:'text/plain'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tokens.txt';a.click();
+};
+
+$('test').onclick=async()=>{
+  const rb=relayBase();
+  const list=[];
+  if(rb)list.push(['릴레이',rb+'/api/v9/gateway']);
+  list.push(['직접','https://discord.com/api/v9/gateway']);
+  log('연결 테스트 시작');
+  for(const [name,u] of list){
+    try{
+      const r=await fetch(u,{cache:'no-store'});
+      const t=(await r.text()).slice(0,70).replace(/\s+/g,' ');
+      log(`${name}: ${r.status} ${t}`,r.status===200?'ok':'bad');
+    }catch(e){
+      log(`${name}: 네트워크 실패 ${e.message}`,'bad');
+    }
+  }
+};
+$('relayOff').onclick=()=>{
+  $('relay').value='';S.relay='';localStorage.setItem(LS,JSON.stringify(S));GOOD=null;
+  log('릴레이 해제 — 디스코드 직접 연결로 동작');
+};
+
+syncMode();renderTokens();log('준비 완료 — 기본값은 수동 모드(무료)입니다');
+</script>
+</body>
+</html>
